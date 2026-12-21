@@ -53,41 +53,45 @@ public class Utils {
     /**
      * Gets all explicit routings from the plugins config.yml and searches for matching routings (may not be in order)
      * @param inboundConnection the client whose protocol to compare the explicit routings to
-     * @return the first found server or null if no server is found
+     * @return the name of the first found server or null if no server is found
      */
-    public @Nullable RegisteredServer checkForExplicitRouting(InboundConnection inboundConnection){
+    public @Nullable String checkForExplicitRouting(InboundConnection inboundConnection){
         if(inboundConnection == null) return null;
         int protocol = inboundConnection.getProtocolVersion().getProtocol();
-        String clientBrand = "";
-        if(inboundConnection instanceof Player p && p.getClientBrand() != null) clientBrand = p.getClientBrand();
+        String clientBrand = ""; //after the regex filtering there are no routings with empty clientbrands left so as a default case this is fine
+        if(inboundConnection instanceof Player p && p.getClientBrand() != null) clientBrand = p.getClientBrand().toLowerCase(Locale.ROOT);
         
-        Map<String, Object> explicitRoutings = new LinkedHashMap<>(plugin.getToml().getTable("explicit-routing").toMap());
+        Map<String, String> explicitRoutings = new LinkedHashMap<>();
+        plugin.getToml().getTable("explicit-routing").toMap().forEach((key, value) -> {
+            explicitRoutings.put(key.toLowerCase(Locale.ROOT), (String) value); //turn everything to lower case to easier match clientbrands
+        });
         //removes all invalid explicit routings
         explicitRoutings.keySet().removeIf(s -> !s.matches("^(?=[pvc])((p\\d{1,3})|(v\\d+_\\d+(_\\d+)?))?(c\\S+)?$"));
 
         //matching protocol version + client brand
-        String serverName = (String) explicitRoutings.get("p"+protocol+"c"+clientBrand);
-        if(serverName != null) return plugin.getServer().getServer(serverName).orElse(null);
+        String serverName = explicitRoutings.get("p"+protocol+"c"+clientBrand);
+        if(serverName != null) return serverName;
         //matching protocol version without client brand
-        serverName = (String) explicitRoutings.get("p"+protocol);
-        if(serverName != null) return plugin.getServer().getServer(serverName).orElse(null);
+        serverName = explicitRoutings.get("p"+protocol);
+        if(serverName != null) return serverName;
 
+        List<String> supportedVersions = inboundConnection.getProtocolVersion().getVersionsSupportedBy().stream().map(s -> s.replace('.', '_')).toList();
         //matching game versions + client brand
-        for(String v : inboundConnection.getProtocolVersion().getVersionsSupportedBy().stream().map(s -> s.replace('.', '_')).toList()){
-            serverName = (String) explicitRoutings.get("v"+v+"c"+clientBrand);
-            if(serverName != null) return plugin.getServer().getServer(serverName).orElse(null);
+        for(String v : supportedVersions){
+            serverName = explicitRoutings.get("v"+v+"c"+clientBrand);
+            if(serverName != null) return serverName;
         }
         //matching game versions without client brand
-        for(String v : inboundConnection.getProtocolVersion().getVersionsSupportedBy().stream().map(s -> s.replace('.', '_')).toList()){
-            serverName = (String) explicitRoutings.get("v"+v);
-            if(serverName != null) return plugin.getServer().getServer(serverName).orElse(null);
+        for(String v : supportedVersions){
+            serverName = explicitRoutings.get("v"+v);
+            if(serverName != null) return serverName;
         }
 
         //match with only client brand
         if(explicitRoutings.containsKey("c"+clientBrand))
-            return plugin.getServer().getServer((String) explicitRoutings.get("c"+clientBrand)).orElse(null);
+            return explicitRoutings.get("c"+clientBrand);
 
-        return null;
+        return null;//no matching explicit routing found
     }
 
     /**
@@ -153,10 +157,13 @@ public class Utils {
      */
     public @NotNull CompletableFuture<RegisteredServer> findMatchingServer(@Nullable InboundConnection client, @NotNull RegisteredServer... serversToExclude){
         if(client == null) return CompletableFuture.completedFuture(null);
-        RegisteredServer match = plugin.getUtils().checkForExplicitRouting(client);
-        if(match != null) {
-            plugin.getLogger().info(plugin.getMessage("found-explicit-routing", match.getServerInfo().getName()));
-            return CompletableFuture.completedFuture(match);
+        String explicitName = plugin.getUtils().checkForExplicitRouting(client);
+        if(explicitName != null) {
+            RegisteredServer match = plugin.getServer().getServer(explicitName).orElse(null);
+            if(match != null){
+                plugin.getLogger().info(plugin.getMessage("found-explicit-routing", match.getServerInfo().getName()));
+                return CompletableFuture.completedFuture(match);
+            }else return CompletableFuture.completedFuture(null);//if the matching server is not available the client won't use the automatic version matching instead
         }
 
         //start checking

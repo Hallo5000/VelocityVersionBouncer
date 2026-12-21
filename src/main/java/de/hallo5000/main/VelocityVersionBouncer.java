@@ -37,11 +37,10 @@ TODO:
 - set different log levels for each logging call (log-level in config)
 - check compatability with forced-hosts
 - set permission for routes
-- distinguish between "no routing" and "the server from the routing is not found" in checkForExplicitRouting
 */
 
 
-@Plugin(id = "velocityversionbouncer", name = "VelocityVersionBouncer", version = "2.1.0-release",
+@Plugin(id = "velocityversionbouncer", name = "VelocityVersionBouncer", version = "2.1.1-SNAPSHOT",
         url = "https://github.com/Hallo5000/VelocityVersionBouncer",
         description = "This plugin redirects players to servers depending on their game version",
         authors = {"Hallo5000"})
